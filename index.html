@@ -225,7 +225,7 @@ a.tile.p{border-color:#f8cdee}
    Checks the Staff Alerts script every 30 seconds. An open message covers the
    whole screen until someone types their initials and taps ROGER THAT. */
 const MSG_URL = "https://script.google.com/macros/s/AKfycby7Mp5yIdmHswJW-WCnM-s3KK4Ms_5lZbmWO4cIdEP4t8ldylACpFXrfheVDps52JQ9UA/exec";
-const CHECK_EVERY = 30000;
+const CHECK_EVERY = 15000;
 const PREVIEW = !/^https:\/\/script\.google\.com\//.test(MSG_URL);   // design preview: no server
 const MY_PIN_KEY = "doblexo-launcher-pin";
 const ALERTS_PIN_KEY = "doblexo_shop_pin";      // saved by the Staff Alerts page on this tablet (same script)
@@ -270,7 +270,7 @@ async function check(){
 function show(){
   if (!current) current = queue[0] || null;
   const box = $("msg");
-  if (!current){ box.classList.remove("show"); return; }
+  if (!current){ box.classList.remove("show"); stopAlarm(); return; }
   const wasHidden = !box.classList.contains("show");
   $("msgText").textContent = current.text;
   const t = new Date(current.sent);
@@ -278,8 +278,34 @@ function show(){
   const others = queue.filter(m => m.id !== current.id).length;
   $("msgMore").textContent = others ? others + " more message" + (others > 1 ? "s" : "") + " after this one" : "";
   box.classList.add("show");
-  if (wasHidden){ $("ackIni").value = ""; $("ackBtn").disabled = true; $("ackErr").textContent = ""; chime(); }
+  if (wasHidden){ $("ackIni").value = ""; $("ackBtn").disabled = true; $("ackErr").textContent = ""; startAlarm(); }
 }
+
+/* Alarm: wake the screen (Fully Kiosk) and keep chiming until someone answers.
+   Needs Fully Kiosk: Advanced Web Settings > Enable JavaScript Interface,
+   and Web Content Settings > Autoplay Audio. */
+let alarmTimer = null, alarmStart = 0;
+function wakeScreen(){
+  try {
+    if (window.fully){
+      if (fully.stopScreensaver) fully.stopScreensaver();
+      if (fully.turnScreenOn) fully.turnScreenOn();
+      if (fully.bringToForeground) fully.bringToForeground();
+    }
+  } catch(e){}
+}
+function startAlarm(){
+  wakeScreen(); chime();
+  if (alarmTimer) return;
+  alarmStart = Date.now();
+  alarmTimer = setInterval(() => {
+    if (!$("msg").classList.contains("show")){ stopAlarm(); return; }
+    const mins = (Date.now() - alarmStart) / 60000;
+    // every 3 s for the first 3 minutes, then every 20 s so it doesn't drive the team crazy
+    if (mins < 3 || Math.round((Date.now() - alarmStart) / 1000) % 21 < 3){ wakeScreen(); chime(); }
+  }, 3000);
+}
+function stopAlarm(){ if (alarmTimer){ clearInterval(alarmTimer); alarmTimer = null; } }
 
 $("ackIni").addEventListener("input", e => {
   const v = e.target.value.replace(/[^a-z]/gi, "").toUpperCase();
